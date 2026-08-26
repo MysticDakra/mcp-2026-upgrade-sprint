@@ -1,6 +1,6 @@
 {
   "name": "mcp-2026-readiness",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A read-only MCP 2026-07-28 server/discover readiness probe",
   "type": "module",
   "bin": {

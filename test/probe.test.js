@@ -74,6 +74,29 @@ test("a claimed modern response missing required fields is not marked ready", ()
   assert.equal(exitCodeForVerdict(finding.verdict), 2);
 });
 
+test("a modern-looking result on a non-success HTTP status is never ready", () => {
+  for (const status of [400, 404, 418]) {
+    const finding = classifyResponse({
+      status,
+      contentType: "application/json; charset=utf-8",
+      expectedId: "1",
+      message: {
+        jsonrpc: "2.0",
+        id: "1",
+        result: {
+          resultType: "complete",
+          supportedVersions: [PROTOCOL_VERSION],
+          capabilities: {}
+        }
+      }
+    });
+
+    assert.equal(finding.verdict, "unexpected-http-status");
+    assert.notEqual(exitCodeForVerdict(finding.verdict), 0);
+    assert.equal(finding.http.contentType, "application/json");
+  }
+});
+
 test("the structured modern version error is distinguished from legacy", () => {
   const finding = classifyResponse({
     status: 400,
@@ -204,7 +227,22 @@ test("authorization is sent when requested but never copied into the report", as
     token: "top-secret-token",
     fetchImpl: async (_url, init) => {
       receivedAuthorization = init.headers.authorization;
-      return new Response("no bearer token", { status: 401 });
+      const id = JSON.parse(init.body).id;
+      return new Response(JSON.stringify({
+        jsonrpc: "2.0",
+        id,
+        error: {
+          code: -32000,
+          message: "server echoed top-secret-token",
+          data: { supported: ["top-secret-token"] }
+        }
+      }), {
+        status: 400,
+        headers: {
+          "content-type": "application/json; echo=top-secret-token",
+          location: "https://other.test/top-secret-token?private=value"
+        }
+      });
     }
   });
 
@@ -212,22 +250,35 @@ test("authorization is sent when requested but never copied into the report", as
   assert.equal(report.request.authorizationSent, true);
   assert.equal(report.endpoint, "https://example.test/mcp");
   assert.doesNotMatch(JSON.stringify(report), /top-secret-token|private=value/);
+  assert.deepEqual(report.supportedVersions, []);
+  assert.equal(report.http.contentType, "application/json");
+  assert.equal(report.http.location, null);
+  assert.equal(report.bodyExcerpt, null);
 });
 
 test("redirects are not followed and network failures stay indeterminate", async () => {
   let redirectMode;
   const redirected = await probeEndpoint("https://example.test/mcp", {
+    token: "redirect-secret",
     fetchImpl: async (_url, init) => {
       redirectMode = init.redirect;
-      return new Response("", { status: 302, headers: { location: "https://other.test/mcp" } });
+      return new Response("redirect-secret", {
+        status: 302,
+        headers: { location: "https://other.test/redirect-secret?credential=redirect-secret" }
+      });
     }
   });
   const failed = await probeEndpoint("https://example.test/mcp", {
-    fetchImpl: async () => { throw new Error("connection refused"); }
+    token: "network-secret",
+    fetchImpl: async () => { throw new Error("connection refused for network-secret?private=value"); }
   });
 
   assert.equal(redirectMode, "manual");
   assert.equal(redirected.verdict, "redirect-not-followed");
+  assert.equal(redirected.http.location, null);
+  assert.equal(redirected.bodyExcerpt, null);
+  assert.doesNotMatch(JSON.stringify(redirected), /redirect-secret|credential=/);
   assert.equal(failed.verdict, "network-error");
-  assert.match(failed.signals[0], /connection refused/);
+  assert.match(failed.signals[0], /failed before a complete response/i);
+  assert.doesNotMatch(JSON.stringify(failed), /network-secret|private=value/);
 });

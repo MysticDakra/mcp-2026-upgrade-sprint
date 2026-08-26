@@ -33,7 +33,7 @@ export MCP_READINESS_TOKEN='replace-me'
 node bin/mcp-readiness.js https://staging.example/mcp --token-env MCP_READINESS_TOKEN
 ```
 
-The tool strips query strings from reports and never prints the token.
+The tool strips query strings, omits raw response bodies and redirect targets, and applies exact-token redaction to the final report. It never intentionally prints the supplied token, even if an untrusted endpoint echoes it.
 
 ### Exit codes
 

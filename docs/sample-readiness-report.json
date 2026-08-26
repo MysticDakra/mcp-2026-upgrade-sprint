@@ -2,7 +2,7 @@
   "sample": true,
   "sampleNote": "Synthetic local-fixture output; not a customer or third-party claim.",
   "schemaVersion": "1.0",
-  "probeVersion": "0.1.0",
+  "probeVersion": "0.1.1",
   "checkedAt": "2026-08-25T00:00:00.000Z",
   "endpoint": "https://fixture.invalid/mcp",
   "latencyMs": 4,
@@ -28,5 +28,5 @@
   ],
   "nextStep": "Run the official MCP conformance suite; discovery readiness alone is not conformance.",
   "fullConformance": "not-tested",
-  "bodyExcerpt": "Synthetic fixture response."
+  "bodyExcerpt": null
 }

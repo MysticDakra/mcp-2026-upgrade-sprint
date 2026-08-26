@@ -49,8 +49,8 @@ It intentionally does not send `tools/list`, `tools/call`, `resources/read`, `pr
 - Structured modern errors are distinguished from legacy-era signals.
 - `401`, `403`, `404` HTML, `5xx`, timeouts, and network errors are operational or authorization findings, not migration proof.
 - Generic validation errors are indeterminate. They are never turned into sales claims.
-- Query strings and bearer credentials are excluded from reports.
-- Redirects are reported but not followed, preventing credentials from crossing origins.
+- Query strings and bearer credentials are excluded from reports, including when an untrusted endpoint echoes the supplied token.
+- Redirects are reported but not followed. Redirect targets and raw response bodies are omitted because an endpoint can place credentials in either surface.
 
 ## Delivery evidence bundle
 

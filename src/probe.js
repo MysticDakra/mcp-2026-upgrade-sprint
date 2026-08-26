@@ -3,7 +3,7 @@ import { performance } from "node:perf_hooks";
 export const PROTOCOL_VERSION = "2026-07-28";
 export const DEFAULT_TIMEOUT_MS = 8_000;
 export const MAX_RESPONSE_BYTES = 1_048_576;
-export const PROBE_VERSION = "0.1.0";
+export const PROBE_VERSION = "0.1.1";
 
 const JSON_RPC_METHOD_NOT_FOUND = -32601;
 const UNSUPPORTED_PROTOCOL_VERSION = -32022;
@@ -101,7 +101,9 @@ function versionsFromText(value) {
 
 function cleanVersions(values) {
   if (!Array.isArray(values)) return [];
-  return [...new Set(values.filter((item) => typeof item === "string").slice(0, 20))];
+  return [...new Set(values
+    .filter((item) => typeof item === "string" && /^20\d{2}-\d{2}-\d{2}$/.test(item))
+    .slice(0, 20))];
 }
 
 function getSupportedVersions(message) {
@@ -112,7 +114,12 @@ function getSupportedVersions(message) {
   return versionsFromText(message?.error?.message);
 }
 
-function baseFinding({ status, contentType, location, message, bodyExcerpt }) {
+function normalizedContentType(value) {
+  const mediaType = String(value ?? "").split(";", 1)[0].trim().toLowerCase();
+  return /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(mediaType) ? mediaType : null;
+}
+
+function baseFinding({ status, contentType, message }) {
   return {
     verdict: "indeterminate",
     confidence: "low",
@@ -120,19 +127,20 @@ function baseFinding({ status, contentType, location, message, bodyExcerpt }) {
     supportedVersions: getSupportedVersions(message),
     http: {
       status,
-      contentType: contentType || null,
-      location: location || null
+      contentType: normalizedContentType(contentType),
+      // Redirect targets and response bodies are deliberately omitted because
+      // an untrusted server can place credentials in either surface.
+      location: null
     },
     signals: [],
     nextStep: "Inspect the endpoint and retry before drawing a protocol conclusion.",
     fullConformance: "not-tested",
-    bodyExcerpt
+    bodyExcerpt: null
   };
 }
 
-export function classifyResponse({ status, contentType = "", location, message, expectedId, bodyText = "" }) {
-  const bodyExcerpt = bodyText.replace(/\s+/g, " ").slice(0, 240) || null;
-  const finding = baseFinding({ status, contentType, location, message, bodyExcerpt });
+export function classifyResponse({ status, contentType = "", message, expectedId }) {
+  const finding = baseFinding({ status, contentType, message });
   const errorCode = message?.error?.code;
   const errorMessage = String(message?.error?.message ?? "");
   const supported = finding.supportedVersions;
@@ -179,7 +187,7 @@ export function classifyResponse({ status, contentType = "", location, message, 
     };
   }
 
-  if (message?.result && matchingId && supported.includes(PROTOCOL_VERSION)) {
+  if (status >= 200 && status < 300 && message?.result && matchingId && supported.includes(PROTOCOL_VERSION)) {
     const warnings = [];
     if (message.result.resultType !== "complete") warnings.push("Discovery result is missing resultType=complete.");
     if (!message.result.capabilities || typeof message.result.capabilities !== "object") {
@@ -251,6 +259,16 @@ export function classifyResponse({ status, contentType = "", location, message, 
     };
   }
 
+  if (message?.result && (status < 200 || status >= 300)) {
+    return {
+      ...finding,
+      verdict: "unexpected-http-status",
+      confidence: "high",
+      signals: [`A JSON-RPC result arrived with non-success HTTP status ${status}.`],
+      nextStep: "Correct the HTTP response status, then rerun discovery before drawing a readiness conclusion."
+    };
+  }
+
   if (!message) {
     return {
       ...finding,
@@ -293,6 +311,27 @@ async function readBodyLimited(response, maxBytes = MAX_RESPONSE_BYTES) {
   }
 }
 
+function redactExactSecrets(value, secrets) {
+  if (typeof value === "string") {
+    return secrets.reduce(
+      (output, secret) => output.split(secret).join("[REDACTED]"),
+      value
+    );
+  }
+  if (Array.isArray(value)) return value.map((item) => redactExactSecrets(item, secrets));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, redactExactSecrets(item, secrets)])
+    );
+  }
+  return value;
+}
+
+function protectedReport(report, token) {
+  const secrets = typeof token === "string" && token.length ? [token] : [];
+  return secrets.length ? redactExactSecrets(report, secrets) : report;
+}
+
 export async function probeEndpoint(rawEndpoint, options = {}) {
   const endpoint = validateEndpoint(rawEndpoint, options);
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -330,12 +369,10 @@ export async function probeEndpoint(rawEndpoint, options = {}) {
     const finding = classifyResponse({
       status: response.status,
       contentType,
-      location: response.headers.get("location"),
       message,
-      expectedId: id,
-      bodyText
+      expectedId: id
     });
-    return {
+    return protectedReport({
       schemaVersion: "1.0",
       probeVersion: PROBE_VERSION,
       checkedAt: new Date().toISOString(),
@@ -348,10 +385,10 @@ export async function probeEndpoint(rawEndpoint, options = {}) {
         authorizationSent: Boolean(options.token)
       },
       ...finding
-    };
+    }, options.token);
   } catch (error) {
     const timedOut = controller.signal.aborted;
-    return {
+    return protectedReport({
       schemaVersion: "1.0",
       probeVersion: PROBE_VERSION,
       checkedAt: new Date().toISOString(),
@@ -368,11 +405,13 @@ export async function probeEndpoint(rawEndpoint, options = {}) {
       targetProtocol: PROTOCOL_VERSION,
       supportedVersions: [],
       http: { status: null, contentType: null, location: null },
-      signals: [timedOut ? `No complete response arrived within ${timeoutMs} ms.` : String(error?.message ?? error)],
+      signals: [timedOut
+        ? `No complete response arrived within ${timeoutMs} ms.`
+        : "The request failed before a complete response was received."],
       nextStep: "Check endpoint availability and retry; this is not protocol evidence.",
       fullConformance: "not-tested",
       bodyExcerpt: null
-    };
+    }, options.token);
   } finally {
     clearTimeout(timer);
   }

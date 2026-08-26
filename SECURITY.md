@@ -14,6 +14,8 @@ The probe:
 - refuses credentials embedded in a URL;
 - refuses remote cleartext HTTP unless explicitly overridden;
 - limits response size and request duration; and
-- removes query strings and tokens from its output.
+- removes query strings and exact supplied tokens from its output;
+- omits raw response bodies and redirect targets; and
+- records only a validated media type rather than arbitrary response-header text.
 
 Only probe endpoints you own or are authorized to test. Even a read-only request may appear in server logs or consume rate limits.
