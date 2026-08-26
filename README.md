@@ -26,14 +26,18 @@ Machine-readable output is the default:
 node bin/mcp-readiness.js https://your-server.example/mcp > readiness.json
 ```
 
-For an authenticated staging endpoint, keep the token out of shell history:
+For an authenticated staging endpoint, read the token without displaying it or putting its value in the command line:
 
 ```bash
-export MCP_READINESS_TOKEN='replace-me'
+printf 'Bearer token: ' >&2
+IFS= read -r -s MCP_READINESS_TOKEN
+printf '\n' >&2
+export MCP_READINESS_TOKEN
 node bin/mcp-readiness.js https://staging.example/mcp --token-env MCP_READINESS_TOKEN
+unset MCP_READINESS_TOKEN
 ```
 
-The tool strips query strings, omits raw response bodies and redirect targets, and applies exact-token redaction to the final report. It never intentionally prints the supplied token, even if an untrusted endpoint echoes it.
+The tool reports only the endpoint origin—not its path, query, or fragment—omits raw response bodies and redirect targets, and applies exact-token redaction to the final report. It never intentionally prints the supplied token, even if an untrusted endpoint echoes it.
 
 ### Exit codes
 
@@ -67,7 +71,9 @@ Primary references:
 - [TypeScript SDK 2026 support guide](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/docs/migration/support-2026-07-28.md)
 - [Official MCP conformance project](https://github.com/modelcontextprotocol/conformance)
 
-## Fixed-scope migration service
+## Planned fixed-scope migration service
+
+**Current status: public compatibility-check waitlist only. Paid private work is not accepted until this repository names and tests a private handoff plus invoice/deposit route. Do not send repository access, credentials, private source, or payment.**
 
 The founding sprint is **$1,500 USD** for one qualifying remote TypeScript or Python server:
 
@@ -82,9 +88,9 @@ The founding sprint is **$1,500 USD** for one qualifying remote TypeScript or Py
 
 The target is a merge-ready PR within 72 hours after access and baseline qualification. Complex auth redesigns, custom transports, broken baseline builds, and session-dependent application redesigns are separately scoped before payment.
 
-[Request a free compatibility check](https://github.com/MysticDakra/mcp-2026-upgrade-sprint/issues/new?template=upgrade-request.yml). Do not post credentials, private source, customer data, or vulnerability details in a public issue.
+[Request a free compatibility check](https://github.com/MysticDakra/mcp-2026-upgrade-sprint/issues/new?template=upgrade-request.yml). This is a redacted public qualification/waitlist request, not an order. Do not post credentials, private source, customer data, vulnerability details, or payment information. Private-repository requests remain waitlisted until a private handoff and payment route are configured here.
 
-See [SERVICE_SCOPE.md](SERVICE_SCOPE.md) for acceptance criteria and [METHODOLOGY.md](METHODOLOGY.md) for the evidence model.
+See [SERVICE_SCOPE.md](SERVICE_SCOPE.md) for acceptance criteria, [METHODOLOGY.md](METHODOLOGY.md) for the evidence model, and [FULFILLMENT_SOP.md](FULFILLMENT_SOP.md) for private-source and execution controls.
 
 ## Development
 

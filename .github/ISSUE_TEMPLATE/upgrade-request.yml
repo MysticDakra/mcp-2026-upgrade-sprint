@@ -1,5 +1,5 @@
 name: Request a compatibility check
-description: Ask for a free, read-only MCP 2026-07-28 fit assessment before purchasing.
+description: Join the public waitlist for a free, read-only MCP 2026-07-28 fit assessment.
 title: "[Compatibility check]: "
 labels:
   - compatibility-check
@@ -7,7 +7,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        This issue is public. Do **not** post credentials, tokens, private source, customer data, vulnerability details, or confidential endpoint parameters. A redacted request is enough to begin.
+        This issue is public and is not an order. Paid private work is not yet accepted. Do **not** post credentials, tokens, private source, customer data, vulnerability details, confidential endpoint parameters, or payment information. A redacted request is enough to join the qualification waitlist.
 
   - type: input
     id: repository
@@ -72,7 +72,7 @@ body:
       options:
         - label: I own this server or am authorized to request a read-only `server/discover` check against the endpoint above.
           required: true
-        - label: I understand the founding fixed scope is $1,500 USD only after written qualification; this issue is not an order or payment request.
+        - label: I understand $1,500 USD is a planned founding price; this issue is only a waitlist request, and I will not send access or payment until a private handoff and payment route are published.
           required: true
         - label: I have not included secrets, private code, customer data, or vulnerability details in this public issue.
           required: true

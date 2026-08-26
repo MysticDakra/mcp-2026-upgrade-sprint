@@ -18,10 +18,15 @@ assert.match(index, /Does not<\/strong><span>Call tools/i);
 assert.match(index, /id="main"/);
 assert.match(index, /class="skip-link"/);
 assert.doesNotMatch(index, /guaranteed revenue|officially certified/i);
+assert.match(index, /Public waitlist for a planned fixed-price/i);
+assert.match(index, /Paid work is not currently accepted/i);
+assert.doesNotMatch(index, /"offers"\s*:/i);
 assert.match(styles, /@media \(max-width: 680px\)/);
 assert.match(styles, /prefers-reduced-motion/);
 assert.match(script, /navigator\.clipboard\.writeText/);
-assert.match(llms, /Founding fixed scope: \$1,500 USD/);
+assert.match(llms, /Planned founding scope: \$1,500 USD/);
+assert.match(llms, /waitlist only\. Paid work is not accepted/i);
+assert.match(llms, /Do not send private access, credentials, source code, customer data, or payment/i);
 
 const contentTypes = {
   ".html": "text/html; charset=utf-8",

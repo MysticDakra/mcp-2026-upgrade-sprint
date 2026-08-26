@@ -2,15 +2,16 @@
   "sample": true,
   "sampleNote": "Synthetic local-fixture output; not a customer or third-party claim.",
   "schemaVersion": "1.0",
-  "probeVersion": "0.1.1",
+  "probeVersion": "0.1.2",
   "checkedAt": "2026-08-25T00:00:00.000Z",
-  "endpoint": "https://fixture.invalid/mcp",
+  "endpoint": "https://fixture.invalid",
   "latencyMs": 4,
   "request": {
     "method": "server/discover",
     "stateChanging": false,
     "toolsCalled": false,
-    "authorizationSent": false
+    "authorizationSent": false,
+    "endpointDisclosure": "origin-only"
   },
   "verdict": "modern-discovery-ready",
   "confidence": "high",

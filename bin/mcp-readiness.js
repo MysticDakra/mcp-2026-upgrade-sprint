@@ -24,8 +24,9 @@ Options:
 
 Safety:
   Sends one server/discover request. It never lists or calls tools, follows
-  redirects, or prints bearer tokens. A passing result is discovery readiness,
-  not full MCP conformance or a security certification.
+  redirects, prints bearer tokens, or sends them over remote cleartext HTTP.
+  A passing result is discovery readiness, not full MCP conformance or a
+  security certification.
 
 Exit codes: 0 ready, 2 migration signal/warning, 3 indeterminate, 64 bad input.`;
 
@@ -39,17 +40,30 @@ function parseArgs(argv) {
     help: false
   };
 
+  const takeValue = (index, option) => {
+    const candidate = argv[index + 1];
+    if (candidate === undefined || candidate.startsWith("-")) {
+      throw new ProbeInputError(`Missing value for ${option}.`);
+    }
+    return candidate;
+  };
+
   for (let index = 0; index < argv.length; index += 1) {
     const value = argv[index];
     if (value === "--help" || value === "-h") parsed.help = true;
     else if (value === "--json") parsed.json = true;
     else if (value === "--pretty") parsed.json = false;
     else if (value === "--allow-http") parsed.allowHttp = true;
-    else if (value === "--timeout-ms") parsed.timeoutMs = Number(argv[++index]);
-    else if (value === "--token-env") parsed.tokenEnv = argv[++index];
-    else if (value.startsWith("-")) throw new ProbeInputError(`Unknown option: ${value}`);
+    else if (value === "--timeout-ms") parsed.timeoutMs = Number(takeValue(index++, "--timeout-ms"));
+    else if (value === "--token-env") {
+      parsed.tokenEnv = takeValue(index++, "--token-env");
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(parsed.tokenEnv)) {
+        throw new ProbeInputError("Invalid value for --token-env; use an environment variable name.");
+      }
+    }
+    else if (value.startsWith("-")) throw new ProbeInputError("Unknown option.");
     else if (!parsed.endpoint) parsed.endpoint = value;
-    else throw new ProbeInputError(`Unexpected argument: ${value}`);
+    else throw new ProbeInputError("Unexpected positional argument.");
   }
   return parsed;
 }
@@ -72,7 +86,7 @@ async function main() {
     }
     if (!args.endpoint) throw new ProbeInputError("Missing MCP endpoint URL.");
     if (args.tokenEnv && !process.env[args.tokenEnv]) {
-      throw new ProbeInputError(`Environment variable ${args.tokenEnv} is empty or unavailable.`);
+      throw new ProbeInputError("Selected token environment variable is empty or unavailable.");
     }
 
     const report = await probeEndpoint(args.endpoint, {

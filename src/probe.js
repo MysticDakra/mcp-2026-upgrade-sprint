@@ -3,7 +3,7 @@ import { performance } from "node:perf_hooks";
 export const PROTOCOL_VERSION = "2026-07-28";
 export const DEFAULT_TIMEOUT_MS = 8_000;
 export const MAX_RESPONSE_BYTES = 1_048_576;
-export const PROBE_VERSION = "0.1.1";
+export const PROBE_VERSION = "0.1.2";
 
 const JSON_RPC_METHOD_NOT_FOUND = -32601;
 const UNSUPPORTED_PROTOCOL_VERSION = -32022;
@@ -62,7 +62,9 @@ export function validateEndpoint(rawEndpoint, { allowHttp = false } = {}) {
 }
 
 export function publicEndpoint(endpoint) {
-  return `${endpoint.origin}${endpoint.pathname}`;
+  // Paths are attacker/user-controlled and sometimes contain route secrets.
+  // Record only the origin; the caller already knows the exact path it chose.
+  return endpoint.origin;
 }
 
 function parseJson(text) {
@@ -77,19 +79,37 @@ function parseJson(text) {
 export function parseSse(text) {
   const events = text.split(/\r?\n\r?\n/);
   let firstMessage;
+  let terminalMessage;
   for (const event of events) {
-    const data = event
+    const dataLines = event
       .split(/\r?\n/)
-      .filter((line) => line.startsWith("data:"))
+      .filter((line) => line.startsWith("data:"));
+    if (!dataLines.length) continue;
+    const data = dataLines
       .map((line) => line.slice(5).trimStart())
       .join("\n");
     const parsed = parseJson(data);
-    if (parsed && typeof parsed === "object") {
-      firstMessage ??= parsed;
-      if (Object.hasOwn(parsed, "result") || Object.hasOwn(parsed, "error")) return parsed;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { jsonrpc: "2.0", __mcpReadinessParseError: "invalid-sse-data" };
+    }
+    if (terminalMessage) {
+      return { jsonrpc: "2.0", __mcpReadinessParseError: "message-after-terminal" };
+    }
+    firstMessage ??= parsed;
+    if (Object.hasOwn(parsed, "result") || Object.hasOwn(parsed, "error")) {
+      terminalMessage = parsed;
+      continue;
+    }
+    const validNotification = parsed.jsonrpc === "2.0"
+      && typeof parsed.method === "string"
+      && !Object.hasOwn(parsed, "id")
+      && (!Object.hasOwn(parsed, "params")
+        || (parsed.params !== null && typeof parsed.params === "object" && !Array.isArray(parsed.params)));
+    if (!validNotification) {
+      return { jsonrpc: "2.0", __mcpReadinessParseError: "invalid-preterminal-message" };
     }
   }
-  return firstMessage;
+  return terminalMessage ?? firstMessage;
 }
 
 function versionsFromText(value) {
@@ -99,11 +119,19 @@ function versionsFromText(value) {
   return [...new Set(matches)].slice(0, 20);
 }
 
+// Reports only expose date-shaped version identifiers. The protocol schema
+// permits arbitrary strings (including draft identifiers), so validation is
+// handled separately; this sanitizer prevents an untrusted endpoint from
+// echoing arbitrary response text into a saved report.
 function cleanVersions(values) {
   if (!Array.isArray(values)) return [];
   return [...new Set(values
     .filter((item) => typeof item === "string" && /^20\d{2}-\d{2}-\d{2}$/.test(item))
     .slice(0, 20))];
+}
+
+function hasValidProtocolVersionArray(values) {
+  return Array.isArray(values) && values.every((item) => typeof item === "string");
 }
 
 function getSupportedVersions(message) {
@@ -116,7 +144,71 @@ function getSupportedVersions(message) {
 
 function normalizedContentType(value) {
   const mediaType = String(value ?? "").split(";", 1)[0].trim().toLowerCase();
-  return /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(mediaType) ? mediaType : null;
+  if (!/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(mediaType)) return null;
+  const safeTypes = new Set([
+    "application/json",
+    "text/event-stream",
+    "text/html",
+    "text/plain",
+    "application/octet-stream"
+  ]);
+  return safeTypes.has(mediaType) ? mediaType : "other";
+}
+
+function isJsonObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function hasValidServerCapabilities(capabilities) {
+  if (!isJsonObject(capabilities)) return false;
+
+  for (const name of ["logging", "completions", "prompts", "resources", "tools", "experimental", "extensions"]) {
+    if (Object.hasOwn(capabilities, name) && !isJsonObject(capabilities[name])) return false;
+  }
+  for (const name of ["prompts", "tools"]) {
+    const capability = capabilities[name];
+    if (capability && Object.hasOwn(capability, "listChanged")
+      && typeof capability.listChanged !== "boolean") return false;
+  }
+  const resources = capabilities.resources;
+  if (resources) {
+    for (const flag of ["subscribe", "listChanged"]) {
+      if (Object.hasOwn(resources, flag) && typeof resources[flag] !== "boolean") return false;
+    }
+  }
+  for (const name of ["experimental", "extensions"]) {
+    const map = capabilities[name];
+    if (map && !Object.values(map).every(isJsonObject)) return false;
+  }
+  return true;
+}
+
+function hasValidImplementation(value) {
+  if (!isJsonObject(value) || typeof value.name !== "string" || typeof value.version !== "string") {
+    return false;
+  }
+  for (const name of ["title", "description", "websiteUrl"]) {
+    if (Object.hasOwn(value, name) && typeof value[name] !== "string") return false;
+  }
+  if (Object.hasOwn(value, "icons")) {
+    if (!Array.isArray(value.icons)) return false;
+    for (const icon of value.icons) {
+      if (!isJsonObject(icon) || typeof icon.src !== "string") return false;
+      if (Object.hasOwn(icon, "mimeType") && typeof icon.mimeType !== "string") return false;
+      if (Object.hasOwn(icon, "sizes")
+        && (!Array.isArray(icon.sizes) || !icon.sizes.every((size) => typeof size === "string"))) return false;
+      if (Object.hasOwn(icon, "theme") && !["light", "dark"].includes(icon.theme)) return false;
+    }
+  }
+  return true;
+}
+
+function hasValidOptionalDiscoveryFields(result) {
+  if (Object.hasOwn(result, "instructions") && typeof result.instructions !== "string") return false;
+  if (!Object.hasOwn(result, "_meta")) return true;
+  if (!isJsonObject(result._meta)) return false;
+  const serverInfo = result._meta["io.modelcontextprotocol/serverInfo"];
+  return serverInfo === undefined || hasValidImplementation(serverInfo);
 }
 
 function baseFinding({ status, contentType, message }) {
@@ -146,6 +238,22 @@ export function classifyResponse({ status, contentType = "", message, expectedId
   const supported = finding.supportedVersions;
   const validJsonRpc = !message || message.jsonrpc === "2.0";
   const matchingId = !message || expectedId === undefined || message.id === expectedId;
+  const hasResult = Boolean(message && Object.hasOwn(message, "result"));
+  const hasError = Boolean(message && Object.hasOwn(message, "error"));
+  const validErrorEnvelope = !hasError || (
+    isJsonObject(message.error)
+    && Number.isSafeInteger(message.error.code)
+    && typeof message.error.message === "string"
+  );
+  const validTransportContentType = ["application/json", "text/event-stream"]
+    .includes(finding.http.contentType);
+  const validUnsupportedVersionError = status === 400
+    && errorCode === UNSUPPORTED_PROTOCOL_VERSION
+    && isJsonObject(message?.error)
+    && typeof message.error.message === "string"
+    && isJsonObject(message.error.data)
+    && message.error.data.requested === PROTOCOL_VERSION
+    && hasValidProtocolVersionArray(message.error.data.supported);
 
   if (status === 401 || status === 403) {
     return {
@@ -177,6 +285,16 @@ export function classifyResponse({ status, contentType = "", message, expectedId
     };
   }
 
+  if (message?.__mcpReadinessParseError) {
+    return {
+      ...finding,
+      verdict: "invalid-json-rpc-response",
+      confidence: "high",
+      signals: ["The SSE stream did not contain only related notifications followed by one terminal JSON-RPC response."],
+      nextStep: "Correct the request-scoped SSE message sequence, then rerun the probe."
+    };
+  }
+
   if (message && !validJsonRpc) {
     return {
       ...finding,
@@ -187,11 +305,78 @@ export function classifyResponse({ status, contentType = "", message, expectedId
     };
   }
 
+  if (message && hasResult && hasError) {
+    return {
+      ...finding,
+      verdict: "invalid-json-rpc-response",
+      confidence: "high",
+      signals: ["The JSON-RPC response contained both result and error members."],
+      nextStep: "Return exactly one of result or error, then rerun the probe."
+    };
+  }
+
+  if (message && !hasResult && !hasError) {
+    return {
+      ...finding,
+      verdict: "invalid-json-rpc-response",
+      confidence: "high",
+      signals: ["The JSON-RPC response contained neither a result nor an error member."],
+      nextStep: "Return exactly one of result or error, then rerun the probe."
+    };
+  }
+
+  if (message && (hasResult || hasError) && !matchingId) {
+    return {
+      ...finding,
+      verdict: "invalid-json-rpc-response",
+      confidence: "high",
+      signals: ["The JSON-RPC response did not echo the probe request ID."],
+      nextStep: "Correct response correlation, then rerun the probe before drawing an era conclusion."
+    };
+  }
+
+
+  if (message && hasError && !validErrorEnvelope) {
+    return {
+      ...finding,
+      verdict: "invalid-json-rpc-response",
+      confidence: "high",
+      signals: ["The JSON-RPC error member was not an object with an integer code and string message."],
+      nextStep: "Correct the JSON-RPC error object, then rerun the probe before drawing an era conclusion."
+    };
+  }
+
+  if (errorCode === UNSUPPORTED_PROTOCOL_VERSION && !validUnsupportedVersionError) {
+    return {
+      ...finding,
+      verdict: "invalid-json-rpc-response",
+      confidence: "high",
+      signals: ["The UnsupportedProtocolVersion error did not match its required HTTP and data shape."],
+      nextStep: "Return HTTP 400 with the requested version and a valid supported-version array, then retry."
+    };
+  }
+
   if (status >= 200 && status < 300 && message?.result && matchingId && supported.includes(PROTOCOL_VERSION)) {
     const warnings = [];
+    if (!validTransportContentType) {
+      warnings.push("Response content type must be application/json or text/event-stream.");
+    }
     if (message.result.resultType !== "complete") warnings.push("Discovery result is missing resultType=complete.");
-    if (!message.result.capabilities || typeof message.result.capabilities !== "object") {
-      warnings.push("Discovery result is missing a capabilities object.");
+    if (!hasValidServerCapabilities(message.result.capabilities)) {
+      warnings.push("Discovery capabilities do not match the official object shapes.");
+    }
+    if (!hasValidProtocolVersionArray(message.result.supportedVersions)
+      || message.result.supportedVersions.length === 0) {
+      warnings.push("Discovery result has an invalid supportedVersions array.");
+    }
+    if (!Number.isSafeInteger(message.result.ttlMs) || message.result.ttlMs < 0) {
+      warnings.push("Discovery result is missing a non-negative integer ttlMs.");
+    }
+    if (!["private", "public"].includes(message.result.cacheScope)) {
+      warnings.push("Discovery result is missing cacheScope=private or cacheScope=public.");
+    }
+    if (!hasValidOptionalDiscoveryFields(message.result)) {
+      warnings.push("Discovery result has malformed optional instructions or metadata.");
     }
     return {
       ...finding,
@@ -207,7 +392,7 @@ export function classifyResponse({ status, contentType = "", message, expectedId
     };
   }
 
-  if (errorCode === UNSUPPORTED_PROTOCOL_VERSION) {
+  if (validUnsupportedVersionError && validTransportContentType) {
     return {
       ...finding,
       verdict: "modern-version-mismatch",
@@ -223,7 +408,8 @@ export function classifyResponse({ status, contentType = "", message, expectedId
 
   const explicitVersionRejection = /unsupported[^.\n]*protocol[^.\n]*2026-07-28|unsupported[^.\n]*2026-07-28/i.test(errorMessage);
   const oldLifecycleSignal = /missing session id|no valid session id|initialization request|must initialize|not initialized/i.test(errorMessage);
-  if (explicitVersionRejection || oldLifecycleSignal || errorCode === JSON_RPC_METHOD_NOT_FOUND) {
+  if (validTransportContentType
+    && (explicitVersionRejection || oldLifecycleSignal || errorCode === JSON_RPC_METHOD_NOT_FOUND)) {
     const signals = [];
     if (explicitVersionRejection) signals.push(`The server explicitly rejected ${PROTOCOL_VERSION}.`);
     if (oldLifecycleSignal) signals.push("The response requires the legacy initialization/session lifecycle.");
@@ -334,6 +520,9 @@ function protectedReport(report, token) {
 
 export async function probeEndpoint(rawEndpoint, options = {}) {
   const endpoint = validateEndpoint(rawEndpoint, options);
+  if (options.token && endpoint.protocol === "http:" && !isLoopback(endpoint.hostname)) {
+    throw new ProbeInputError("Refusing to send a bearer token over remote cleartext HTTP.");
+  }
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   if (!Number.isFinite(timeoutMs) || timeoutMs < 100 || timeoutMs > 60_000) {
     throw new ProbeInputError("Timeout must be between 100 and 60000 milliseconds.");
@@ -363,7 +552,7 @@ export async function probeEndpoint(rawEndpoint, options = {}) {
     });
     const bodyText = await readBodyLimited(response, options.maxResponseBytes);
     const contentType = response.headers.get("content-type") ?? "";
-    const message = contentType.toLowerCase().includes("text/event-stream")
+    const message = normalizedContentType(contentType) === "text/event-stream"
       ? parseSse(bodyText)
       : parseJson(bodyText);
     const finding = classifyResponse({
@@ -382,7 +571,8 @@ export async function probeEndpoint(rawEndpoint, options = {}) {
         method: "server/discover",
         stateChanging: false,
         toolsCalled: false,
-        authorizationSent: Boolean(options.token)
+        authorizationSent: Boolean(options.token),
+        endpointDisclosure: "origin-only"
       },
       ...finding
     }, options.token);
@@ -398,7 +588,8 @@ export async function probeEndpoint(rawEndpoint, options = {}) {
         method: "server/discover",
         stateChanging: false,
         toolsCalled: false,
-        authorizationSent: Boolean(options.token)
+        authorizationSent: Boolean(options.token),
+        endpointDisclosure: "origin-only"
       },
       verdict: timedOut ? "timeout" : "network-error",
       confidence: "high",

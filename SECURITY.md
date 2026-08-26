@@ -11,8 +11,9 @@ The probe:
 - issues one non-mutating `server/discover` request;
 - never calls or lists tools;
 - never follows redirects;
-- refuses credentials embedded in a URL;
+- refuses URL userinfo credentials and records only the endpoint origin, never its path, query, or fragment;
 - refuses remote cleartext HTTP unless explicitly overridden;
+- refuses to send bearer credentials over non-loopback cleartext HTTP even when cleartext probing is explicitly enabled;
 - limits response size and request duration; and
 - removes query strings and exact supplied tokens from its output;
 - omits raw response bodies and redirect targets; and
