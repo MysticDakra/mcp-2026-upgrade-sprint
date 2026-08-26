@@ -1,0 +1,39 @@
+{
+  "name": "mcp-2026-readiness",
+  "version": "0.1.0",
+  "description": "A read-only MCP 2026-07-28 server/discover readiness probe",
+  "type": "module",
+  "bin": {
+    "mcp-2026-readiness": "./bin/mcp-readiness.js"
+  },
+  "scripts": {
+    "test": "node --test",
+    "check": "npm test && node scripts/check-site.mjs",
+    "probe": "node bin/mcp-readiness.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "2026-07-28",
+    "conformance",
+    "readiness"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MysticDakra/mcp-2026-upgrade-sprint.git"
+  },
+  "bugs": {
+    "url": "https://github.com/MysticDakra/mcp-2026-upgrade-sprint/issues"
+  },
+  "homepage": "https://mysticdakra.github.io/mcp-2026-upgrade-sprint/",
+  "files": [
+    "bin",
+    "src",
+    "LICENSE",
+    "README.md"
+  ]
+}

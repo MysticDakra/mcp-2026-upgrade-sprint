@@ -1,0 +1,32 @@
+{
+  "sample": true,
+  "sampleNote": "Synthetic local-fixture output; not a customer or third-party claim.",
+  "schemaVersion": "1.0",
+  "probeVersion": "0.1.0",
+  "checkedAt": "2026-08-25T00:00:00.000Z",
+  "endpoint": "https://fixture.invalid/mcp",
+  "latencyMs": 4,
+  "request": {
+    "method": "server/discover",
+    "stateChanging": false,
+    "toolsCalled": false,
+    "authorizationSent": false
+  },
+  "verdict": "modern-discovery-ready",
+  "confidence": "high",
+  "targetProtocol": "2026-07-28",
+  "supportedVersions": [
+    "2026-07-28"
+  ],
+  "http": {
+    "status": 200,
+    "contentType": "application/json",
+    "location": null
+  },
+  "signals": [
+    "server/discover advertises 2026-07-28."
+  ],
+  "nextStep": "Run the official MCP conformance suite; discovery readiness alone is not conformance.",
+  "fullConformance": "not-tested",
+  "bodyExcerpt": "Synthetic fixture response."
+}

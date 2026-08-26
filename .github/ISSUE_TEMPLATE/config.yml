@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Private vulnerability report
+    url: https://github.com/MysticDakra/mcp-2026-upgrade-sprint/security/advisories/new
+    about: Never publish suspected vulnerabilities or credentials in a regular issue.

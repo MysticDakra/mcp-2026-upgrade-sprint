@@ -1,0 +1,21 @@
+# MCP 2026 Upgrade Sprint
+
+> Independent fixed-scope migration service for remote TypeScript and Python MCP servers.
+
+Canonical URL: https://mysticdakra.github.io/mcp-2026-upgrade-sprint/
+Source and free readiness probe: https://github.com/MysticDakra/mcp-2026-upgrade-sprint
+Intake: https://github.com/MysticDakra/mcp-2026-upgrade-sprint/issues/new?template=upgrade-request.yml
+
+## Offer
+
+- Add explicit MCP 2026-07-28 support while preserving the agreed 2025-11-25 path.
+- Deliver a reviewable pull request, applicable official conformance-suite evidence, legacy smoke tests, CI checks, and rollback instructions.
+- Founding fixed scope: $1,500 USD for one qualifying remote TypeScript or Python server, up to 15 tools and one existing authentication flow.
+- Target: 72 hours after access and a passing baseline.
+
+## Important limits
+
+- The free probe sends one non-mutating server/discover request and never calls tools.
+- Discovery readiness is not full protocol conformance or a security certification.
+- Older MCP implementations do not face an artificial shutdown deadline; the service provides dual-era compatibility.
+- This service is not affiliated with or endorsed by Anthropic or the Model Context Protocol maintainers.

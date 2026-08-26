@@ -1,0 +1,78 @@
+name: Request a compatibility check
+description: Ask for a free, read-only MCP 2026-07-28 fit assessment before purchasing.
+title: "[Compatibility check]: "
+labels:
+  - compatibility-check
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Do **not** post credentials, tokens, private source, customer data, vulnerability details, or confidential endpoint parameters. A redacted request is enough to begin.
+
+  - type: input
+    id: repository
+    attributes:
+      label: Repository
+      description: Public URL, or write "private". Do not paste source code here.
+      placeholder: https://github.com/owner/repository
+    validations:
+      required: true
+
+  - type: input
+    id: endpoint
+    attributes:
+      label: Authorized staging or public MCP endpoint
+      description: Optional. Do not put credentials or secret query parameters in the URL.
+      placeholder: https://staging.example.com/mcp
+
+  - type: dropdown
+    id: stack
+    attributes:
+      label: Primary implementation
+      options:
+        - TypeScript
+        - Python
+        - Other / unsure
+    validations:
+      required: true
+
+  - type: input
+    id: tool_count
+    attributes:
+      label: Approximate tool count
+      placeholder: "12"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: authentication
+    attributes:
+      label: Authentication
+      options:
+        - No authentication
+        - Bearer token / API key
+        - OAuth
+        - Other / unsure
+    validations:
+      required: true
+
+  - type: textarea
+    id: current_behavior
+    attributes:
+      label: Current behavior and desired outcome
+      description: Include the current protocol/SDK version and a redacted error if you have one.
+      placeholder: The 2025 client works; a 2026-pinned client cannot connect. We want dual-era support.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: authorization
+    attributes:
+      label: Authorization and scope
+      options:
+        - label: I own this server or am authorized to request a read-only `server/discover` check against the endpoint above.
+          required: true
+        - label: I understand the founding fixed scope is $1,500 USD only after written qualification; this issue is not an order or payment request.
+          required: true
+        - label: I have not included secrets, private code, customer data, or vulnerability details in this public issue.
+          required: true
